@@ -116,7 +116,7 @@ export function downloadTourPdf({ tour, destination, travelerUsername }: Downloa
 
   const planRows: Array<[string, string]> = [
     ["Tour Reference", `#${tour.id}`],
-    ["Destination ID", `#${tour.destinationID}`],
+    ["Destination ID", (() => { const v = tour.destinationID ?? (tour as any).destinationId ?? (tour as any).destination_id ?? destination?.id; return v !== undefined && v !== null && String(v) !== "" ? `#${v}` : "—"; })()],
     ...(travelerUsername ? ([["Traveler", travelerUsername]] as Array<[string, string]>) : []),
     ["Planned Date", tour.plannedDate || "Flexible / Not scheduled yet"],
   ];
