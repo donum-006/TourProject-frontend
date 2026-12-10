@@ -42,11 +42,20 @@ function buildUrl(path: string, query?: Record<string, QueryValue>) {
   return url.toString();
 }
 
+export function cleanErrorMessage(message: string): string {
+  const cleaned = message
+    .split(/\s*;\s*/)
+    .map((part) => part.replace(/^[a-zA-Z_][a-zA-Z0-9_]*:(?!\/\/)\s*/, "").trim())
+    .filter(Boolean)
+    .join("; ");
+  return cleaned || message;
+}
+
 async function parseErrorMessage(response: Response): Promise<string | null> {
   try {
     const data = (await response.json()) as { message?: unknown } | null;
     if (data && typeof data.message === "string" && data.message.trim() !== "") {
-      return data.message;
+      return cleanErrorMessage(data.message);
     }
   } catch {
     // Response body was not JSON; fall back to the generic message below.

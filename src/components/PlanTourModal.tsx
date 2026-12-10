@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createTour } from "../api/client";
+import { cleanErrorMessage, createTour } from "../api/client";
 import type { Destination } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Alert, Button, Field, Modal, inputClass } from "../components/ui";
@@ -37,10 +37,8 @@ export default function PlanTourModal({ destination, onClose, onSaved }: Props) 
       onSaved();
     } catch (err) {
       const rawMessage = err instanceof Error ? err.message : "Could not save this tour.";
-  const cleanedMessage = rawMessage
-    .replace(/^plannedDate:\s*/i, "")
-    .replace(/^[a-zA-Z0-9_]+:\s*/, "");
-  setError(cleanedMessage || "Could not save this tour.");
+      const cleanedMessage = cleanErrorMessage(rawMessage);
+      setError(cleanedMessage || "Could not save this tour.");
     } finally {
       setSaving(false);
     }

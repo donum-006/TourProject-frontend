@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { getDestinations } from "../api/client";
 import type { Destination } from "../api/types";
 import { Alert, EmptyState, Spinner, inputClass } from "../components/ui";
 import { destinationImage } from "../lib/images";
-import { MapPin, Search, Thermometer, Wallet } from "lucide-react";
+import { MapPin, Search, Thermometer, Wallet, X } from "lucide-react";
 
 const CATEGORY_OPTIONS = ["Historical", "Nature", "Cultural", "Religious", "Adventure"];
 const STATE_OPTIONS = ["Oromia", "Amhara", "Tigray", "SNNPR", "Afar", "Somali", "Addis Ababa"];
@@ -16,6 +16,8 @@ interface Props {
 export default function DestinationsPage({ onSelect, onPlan }: Props) {
   const [destinations, setDestinations] = useState<Destination[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [category, setCategory] = useState("");
   const [state, setState] = useState("");
 
@@ -39,7 +41,19 @@ export default function DestinationsPage({ onSelect, onPlan }: Props) {
     };
   }, [category, state]);
 
-  const visible = useMemo(() => destinations ?? [], [destinations]);
+  const visible = useMemo(() => {
+    const list = destinations ?? [];
+    const tokens = deferredQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return list;
+
+    return list.filter((d) => {
+      const haystack = [d.name, d.state, d.category, d.nearbyCities, d.description]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
+    });
+  }, [destinations, deferredQuery]);
 
   return (
     <div>
@@ -65,11 +79,22 @@ export default function DestinationsPage({ onSelect, onPlan }: Props) {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
           <input
             type="text"
-            value={category || state ? `${category || "any category"} · ${state || "any state"}` : ""}
-            readOnly
-            placeholder="Filter destinations below"
-            className={`${inputClass} pl-9`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search destinations by name, state, or nearby city..."
+            aria-label="Search destinations"
+            className={`${inputClass} pl-9 ${query ? "pr-9" : ""}`}
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
         <select
           value={category}
@@ -111,7 +136,11 @@ export default function DestinationsPage({ onSelect, onPlan }: Props) {
         <div className="mt-6">
           <EmptyState
             title="No destinations found"
-            body="Try clearing the filters, or ask an admin to add destinations from the Admin page."
+            body={
+              query.trim() || category || state
+                ? "Try adjusting your search or clearing the filters."
+                : "No destinations are available yet. Ask an admin to add destinations from the Admin page."
+            }
           />
         </div>
       ) : (
