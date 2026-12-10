@@ -156,7 +156,7 @@ function Shell() {
       </main>
 
       <footer className="border-t border-stone-200 bg-white py-6 text-center text-sm text-stone-500">
-        TourProject — exploring Ethiopia, powered by your Spring Boot API.
+        TourProject
       </footer>
 
       {authModal && (

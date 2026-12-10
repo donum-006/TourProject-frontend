@@ -53,7 +53,7 @@ if (mode === "signin") {
     onClose();
   } else {
     setError(
-      "Sign in failed. Check your username and password (they are verified against your Spring Boot backend).",
+      "Account not found or invalid credentials. Check your username and password.",
     );
   }
 } else {

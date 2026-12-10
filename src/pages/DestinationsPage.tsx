@@ -29,7 +29,7 @@ export default function DestinationsPage({ onSelect, onPlan }: Props) {
       .catch(() => {
         if (active) {
           setError(
-            "Could not reach the TourProject API. Make sure your Spring Boot backend is running on port 8080.",
+            "Unable to load destinations right now. Please try again in a moment.",
           );
           setDestinations([]);
         }
