@@ -91,7 +91,7 @@ async function request<T>(
   } catch {
     throw new ApiError(
       0,
-      "Could not reach the TourProject API. Check that the backend is running, and inspect the failed request in the browser Network tab for details.",
+      "Could not reach the Wayfarer Ethiopia API. Check that the backend is running, and inspect the failed request in the browser Network tab for details.",
     );
   }
 

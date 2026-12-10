@@ -288,12 +288,12 @@ function AdminDestinationList({
       {destinations.map((d) => (
         <li
           key={d.id}
-          className="flex items-center gap-4 rounded-xl border border-stone-200 bg-white p-3 shadow-sm"
+          className="flex items-center gap-4 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-sm"
         >
           <img
             src={destinationImage(d)}
             alt={d.name}
-            className="h-14 w-20 rounded-lg object-cover"
+            className="h-14 w-20 shrink-0 rounded-lg object-cover"
           />
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-stone-900">{d.name}</p>

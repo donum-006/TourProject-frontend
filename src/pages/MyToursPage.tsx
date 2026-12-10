@@ -144,13 +144,13 @@ return (
         return (
           <li
             key={tour.id}
-            className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center"
+            className="flex flex-col gap-4 rounded-2xl border border-stone-200/90 bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:flex-row sm:items-center"
           >
             {destination && (
               <img
                 src={destinationImage(destination)}
                 alt={destination.name}
-                className="h-24 w-full rounded-lg object-cover sm:w-36"
+                className="h-28 w-full shrink-0 rounded-xl object-cover sm:h-24 sm:w-36"
               />
             )}
             <div className="flex-1">

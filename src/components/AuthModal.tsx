@@ -23,7 +23,7 @@ export default function AuthModal({ mode, onClose, onSwitch, onSignedIn }: Props
   const headings: Record<Mode, { title: string; body: string }> = {
     signin: {
       title: "Sign in",
-      body: "Sign in with your TourProject account to save and manage your tours.",
+      body: "Sign in with your Wayfarer Ethiopia account to save and manage your tours.",
     },
     signup: {
       title: "Create account",

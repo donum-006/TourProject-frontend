@@ -76,19 +76,23 @@ export default function DestinationDetailPage({
         <ArrowLeft className="h-4 w-4" /> Back to destinations
       </Button>
 
-      <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-        <img
-          src={destinationImage(destination)}
-          alt={destination.name}
-          className="h-64 w-full object-cover sm:h-80"
-        />
+      <article className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sm">
+        <div className="aspect-[16/9] max-h-96 w-full overflow-hidden bg-stone-100">
+          <img
+            src={destinationImage(destination)}
+            alt={destination.name}
+            className="h-full w-full object-cover"
+          />
+        </div>
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
+              <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 ring-1 ring-inset ring-emerald-200/70">
                 {destination.category}
               </span>
-              <h1 className="mt-2 text-2xl font-bold text-stone-900 sm:text-3xl">{destination.name}</h1>
+              <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
+                {destination.name}
+              </h1>
             </div>
             <div className="flex gap-2">
               <Button onClick={() => onPlan(destination)}>

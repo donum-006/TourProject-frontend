@@ -50,10 +50,10 @@ export default function PlanTourModal({ destination, onClose, onSaved }: Props) 
         <img
           src={destinationImage(destination)}
           alt={destination.name}
-          className="h-14 w-20 rounded-lg object-cover"
+          className="h-14 w-20 shrink-0 rounded-lg object-cover"
         />
-        <div>
-          <p className="font-semibold text-stone-900">{destination.name}</p>
+        <div className="min-w-0">
+          <p className="truncate font-semibold text-stone-900">{destination.name}</p>
           <p className="text-sm text-stone-500">
             {destination.state} · ETB {destination.estimatedCost.toLocaleString()} estimated
           </p>
