@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { cleanErrorMessage, createTour } from "../api/client";
-import type { Destination } from "../api/types";
+import type { Destination, SavedTourResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { useToast } from "./Toast";
 import { Alert, Button, Field, Modal, inputClass } from "../components/ui";
 import { destinationImage } from "../lib/images";
-import { CalendarDays, Notebook } from "lucide-react";
+import { downloadTourPdf } from "../lib/pdf";
+import { CalendarDays, Download, Notebook } from "lucide-react";
 
 interface Props {
   destination: Destination;
@@ -14,11 +16,12 @@ interface Props {
 
 export default function PlanTourModal({ destination, onClose, onSaved }: Props) {
   const { credentials } = useAuth();
+  const { showToast } = useToast();
   const [plannedDate, setPlannedDate] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [savedTour, setSavedTour] = useState<SavedTourResponse | null>(null);
 
   async function handleSubmit() {
     if (!credentials) {
@@ -28,12 +31,13 @@ export default function PlanTourModal({ destination, onClose, onSaved }: Props) 
     setSaving(true);
     setError(null);
     try {
-      await createTour(credentials, {
+      const created = await createTour(credentials, {
         destinationID: destination.id,
         plannedDate: plannedDate || null,
         notes: notes.trim() ? notes.trim() : null,
       });
-      setSaved(true);
+      setSavedTour(created);
+      showToast("success", `Tour for "${destination.name}" saved.`);
       onSaved();
     } catch (err) {
       const rawMessage = err instanceof Error ? err.message : "Could not save this tour.";
@@ -44,8 +48,22 @@ export default function PlanTourModal({ destination, onClose, onSaved }: Props) 
     }
   }
 
+  function handleDownloadPdf() {
+    if (!savedTour) return;
+    try {
+      downloadTourPdf({
+        tour: savedTour,
+        destination,
+        travelerUsername: credentials?.username,
+      });
+      showToast("success", "Planned tour PDF downloaded.");
+    } catch {
+      showToast("error", "Could not generate the PDF. Please try again.");
+    }
+  }
+
   return (
-    <Modal title="Plan a tour" onClose={onClose}>
+    <Modal title="Plan a tour" onClose={onClose} closeDisabled={saving}>
       <div className="mb-4 flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
         <img
           src={destinationImage(destination)}
@@ -60,12 +78,15 @@ export default function PlanTourModal({ destination, onClose, onSaved }: Props) 
         </div>
       </div>
 
-      {saved ? (
+      {savedTour ? (
         <div className="space-y-4">
           <Alert kind="success">
-            Tour saved. You can see it (and edit the date or notes) on the My Tours page.
+            Tour saved. You can see it on the My Tours page or download a PDF summary now.
           </Alert>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={handleDownloadPdf}>
+              <Download className="h-4 w-4" /> Download PDF
+            </Button>
             <Button onClick={onClose}>Close</Button>
           </div>
         </div>

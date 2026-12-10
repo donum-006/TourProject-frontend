@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./auth/AuthContext";
 import AuthModal from "./components/AuthModal";
 import Footer from "./components/Footer";
 import PlanTourModal from "./components/PlanTourModal";
+import { ToastProvider } from "./components/Toast";
 import DestinationsPage from "./pages/DestinationsPage";
 import DestinationDetailPage from "./pages/DestinationDetailPage";
 import MyToursPage from "./pages/MyToursPage";
@@ -198,7 +199,9 @@ function Shell() {
 export default function App() {
   return (
     <AuthProvider>
-      <Shell />
+      <ToastProvider>
+        <Shell />
+      </ToastProvider>
     </AuthProvider>
   );
 }
