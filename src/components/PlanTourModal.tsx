@@ -36,7 +36,11 @@ export default function PlanTourModal({ destination, onClose, onSaved }: Props) 
       setSaved(true);
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this tour.");
+      const rawMessage = err instanceof Error ? err.message : "Could not save this tour.";
+  const cleanedMessage = rawMessage
+    .replace(/^plannedDate:\s*/i, "")
+    .replace(/^[a-zA-Z0-9_]+:\s*/, "");
+  setError(cleanedMessage || "Could not save this tour.");
     } finally {
       setSaving(false);
     }
