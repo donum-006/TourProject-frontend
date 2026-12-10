@@ -1,10 +1,19 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, signup, signupAdmin, getMyTours } from "../api/client";
-import type { Credentials } from "../api/client";
+import {
+  ApiError,
+  getMyTours,
+  isAdminRole,
+  normalizeRole,
+  resolveUserRole,
+  signup,
+  signupAdmin,
+} from "../api/client";
+import type { Credentials, NormalizedRole } from "../api/client";
 
 interface AuthContextValue {
   credentials: Credentials | null;
+  role: NormalizedRole | null;
   isAdmin: boolean;
   setIsAdmin: (value: boolean) => void;
   signIn: (username: string, password: string) => Promise<boolean>;
@@ -17,6 +26,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const STORAGE_KEY = "tourproject.auth";
 const ADMIN_KEY = "tourproject.isAdmin";
+const ROLE_KEY = "tourproject.role";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [credentials, setCredentials] = useState<Credentials | null>(() => {
     try {
@@ -31,60 +42,122 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
   });
-const [isAdmin, setIsAdminState] = useState<boolean>(() => {
-  try {
-    return localStorage.getItem(ADMIN_KEY) === "true";
-  } catch {
-    return false;
-  }
-});
 
-const setIsAdmin = useCallback((value: boolean) => {
-  setIsAdminState(value);
-  try {
-    if (value) {
-      localStorage.setItem(ADMIN_KEY, "true");
-    } else {
-      localStorage.removeItem(ADMIN_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}, []);
-  // The backend does not expose the user's role to the browser, so admin
-  // actions are attempted for any signed-in user and rejected with a 403
-  // (surfaced as a friendly message) when the account lacks ROLE_ADMIN.
-
-  const signIn = useCallback(async (username: string, password: string) => {
+  const [role, setRoleState] = useState<NormalizedRole | null>(() => {
     try {
-      // Verify credentials with an authenticated call; a 401 throws.
-      await getMyTours({ username, password });
-      setCredentials({ username, password });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ username, password }));
-      const cleanUser = username.trim().toLowerCase();
-  setIsAdmin(["admin", "admin2", "admin3", "jo", "newadmin"].includes(cleanUser) || cleanUser.startsWith("admin"));
-      return true;
+      const storedRole = normalizeRole(localStorage.getItem(ROLE_KEY));
+      if (storedRole) return storedRole;
+      return localStorage.getItem(ADMIN_KEY) === "true" ? "ROLE_ADMIN" : null;
     } catch {
-      return false;
+      return null;
     }
-  }, [setIsAdmin]);
+  });
 
-  const signUp = useCallback(async (username: string, password: string) => {
+  const verifiedKeyRef = useRef<string | null>(null);
+
+  const persistRole = useCallback((nextRole: NormalizedRole | null) => {
+    setRoleState(nextRole);
     try {
-      await signup({ username, password });
-      setCredentials({ username, password });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ username, password }));
-      return { ok: true };
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        return { ok: false, conflict: true };
+      if (nextRole) {
+        localStorage.setItem(ROLE_KEY, nextRole);
+      } else {
+        localStorage.removeItem(ROLE_KEY);
       }
-      if (err instanceof ApiError && err.message) {
-        return { ok: false, message: err.message };
+      if (isAdminRole(nextRole)) {
+        localStorage.setItem(ADMIN_KEY, "true");
+      } else {
+        localStorage.removeItem(ADMIN_KEY);
       }
-      return { ok: false };
+    } catch {
+      // ignore storage errors
     }
   }, []);
+
+  const setIsAdmin = useCallback(
+    (value: boolean) => {
+      persistRole(value ? "ROLE_ADMIN" : "ROLE_USER");
+    },
+    [persistRole],
+  );
+
+  const isAdmin = isAdminRole(role);
+
+  useEffect(() => {
+    if (!credentials) {
+      verifiedKeyRef.current = null;
+      return;
+    }
+    const key = `${credentials.username}:${credentials.password}`;
+    if (verifiedKeyRef.current === key) return;
+
+    let active = true;
+    resolveUserRole(credentials)
+      .then((resolvedRole) => {
+        if (!active) return;
+        verifiedKeyRef.current = key;
+        persistRole(resolvedRole);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          verifiedKeyRef.current = null;
+          setCredentials(null);
+          persistRole(null);
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch {
+            // ignore storage errors
+          }
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [credentials, persistRole]);
+
+  const signIn = useCallback(
+    async (username: string, password: string) => {
+      const creds = { username, password };
+      try {
+        // Verify credentials with an authenticated call; a 401 throws.
+        await getMyTours(creds);
+        const resolvedRole = await resolveUserRole(creds);
+        verifiedKeyRef.current = `${creds.username}:${creds.password}`;
+        setCredentials(creds);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(creds));
+        persistRole(resolvedRole);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [persistRole],
+  );
+
+  const signUp = useCallback(
+    async (username: string, password: string) => {
+      try {
+        const created = await signup({ username, password });
+        const creds = { username, password };
+        const resolvedRole = normalizeRole(created.role) ?? "ROLE_USER";
+        verifiedKeyRef.current = `${creds.username}:${creds.password}`;
+        setCredentials(creds);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(creds));
+        persistRole(resolvedRole);
+        return { ok: true };
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          return { ok: false, conflict: true };
+        }
+        if (err instanceof ApiError && err.message) {
+          return { ok: false, message: err.message };
+        }
+        return { ok: false };
+      }
+    },
+    [persistRole],
+  );
 
   const signUpAdmin = useCallback(
     async (username: string, password: string) => {
@@ -103,15 +176,20 @@ const setIsAdmin = useCallback((value: boolean) => {
   );
 
   const signOut = useCallback(() => {
+    verifiedKeyRef.current = null;
     setCredentials(null);
-    setIsAdmin(false);
-    localStorage.removeItem(STORAGE_KEY);
-  }, []);
+    persistRole(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, [persistRole]);
 
   const value = useMemo<AuthContextValue>(
-  () => ({ credentials, isAdmin, setIsAdmin, signIn, signUp, signUpAdmin, signOut }),
-  [credentials, isAdmin, setIsAdmin, signIn, signUp, signUpAdmin, signOut],
-);
+    () => ({ credentials, role, isAdmin, setIsAdmin, signIn, signUp, signUpAdmin, signOut }),
+    [credentials, role, isAdmin, setIsAdmin, signIn, signUp, signUpAdmin, signOut],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

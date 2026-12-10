@@ -26,6 +26,63 @@ export interface Credentials {
   password: string;
 }
 
+export type NormalizedRole = "ROLE_ADMIN" | "ROLE_USER";
+
+export function normalizeRole(role: unknown): NormalizedRole | null {
+  if (typeof role !== "string") return null;
+  const normalized = role.trim().toUpperCase();
+  if (!normalized) return null;
+  if (normalized === "ROLE_ADMIN" || normalized === "ADMIN") {
+    return "ROLE_ADMIN";
+  }
+  if (normalized === "ROLE_USER" || normalized === "USER") {
+    return "ROLE_USER";
+  }
+  return null;
+}
+
+export function isAdminRole(role: unknown): boolean {
+  return extractRoleFromPayload(role) === "ROLE_ADMIN";
+}
+
+export function extractRoleFromPayload(payload: unknown): NormalizedRole | null {
+  if (typeof payload === "string") {
+    return normalizeRole(payload);
+  }
+  if (Array.isArray(payload)) {
+    let foundUser = false;
+    for (const item of payload) {
+      const resolved = extractRoleFromPayload(item);
+      if (resolved === "ROLE_ADMIN") return "ROLE_ADMIN";
+      if (resolved === "ROLE_USER") foundUser = true;
+    }
+    return foundUser ? "ROLE_USER" : null;
+  }
+  if (payload && typeof payload === "object") {
+    const obj = payload as Record<string, unknown>;
+    const candidates = [obj.role, obj.roles, obj.authority, obj.authorities, obj.user, obj.data];
+    let foundUser = false;
+    for (const candidate of candidates) {
+      if (candidate === undefined) continue;
+      const resolved = extractRoleFromPayload(candidate);
+      if (resolved === "ROLE_ADMIN") return "ROLE_ADMIN";
+      if (resolved === "ROLE_USER") foundUser = true;
+    }
+    return foundUser ? "ROLE_USER" : null;
+  }
+  return null;
+}
+
+function authHeaders(credentials: Credentials, withJsonBody = false): Record<string, string> {
+  const headers: Record<string, string> = {
+    Authorization: `Basic ${btoa(`${credentials.username}:${credentials.password}`)}`,
+  };
+  if (withJsonBody) {
+    headers["Content-Type"] = "application/json";
+  }
+  return headers;
+}
+
 type QueryValue = string | number | null | undefined;
 
 function buildUrl(path: string, query?: Record<string, QueryValue>) {
@@ -72,14 +129,11 @@ async function request<T>(
     query?: Record<string, QueryValue>;
   } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-  if (options.credentials) {
-    const { username, password } = options.credentials;
-    headers["Authorization"] = `Basic ${btoa(`${username}:${password}`)}`;
-  }
+  const headers: Record<string, string> = options.credentials
+    ? authHeaders(options.credentials, options.body !== undefined)
+    : options.body !== undefined
+      ? { "Content-Type": "application/json" }
+      : {};
 
   let response: Response;
   try {
@@ -144,6 +198,63 @@ export function signupAdmin(
     body,
     credentials,
   });
+}
+
+export async function resolveUserRole(credentials: Credentials): Promise<NormalizedRole> {
+  const headers = authHeaders(credentials);
+
+  // 1. Check standard profile endpoint if exposed by the backend.
+  let meResponse: Response;
+  try {
+    meResponse = await fetch(buildUrl("/auth/me"), { method: "GET", headers });
+  } catch {
+    throw new ApiError(
+      0,
+      "Could not reach the Wayfarer Ethiopia API. Check that the backend is running, and inspect the failed request in the browser Network tab for details.",
+    );
+  }
+
+  if (meResponse.status === 401) {
+    throw new ApiError(401, "Invalid username or password.");
+  }
+
+  if (meResponse.ok) {
+    try {
+      const profile = (await meResponse.json()) as unknown;
+      const role = extractRoleFromPayload(profile);
+      if (role) return role;
+    } catch {
+      // Fall through to admin-gate verification if no role field was returned.
+    }
+  }
+
+  // 2. Backends without /auth/me enforce hasRole("ADMIN") before @Valid on /auth/signup/admin:
+  // an empty payload returns 403 for non-admins and 400 validation error for ROLE_ADMIN without mutating data.
+  let adminProbe: Response;
+  try {
+    adminProbe = await fetch(buildUrl("/auth/signup/admin"), {
+      method: "POST",
+      headers: authHeaders(credentials, true),
+      body: JSON.stringify({}),
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "Could not reach the Wayfarer Ethiopia API. Check that the backend is running, and inspect the failed request in the browser Network tab for details.",
+    );
+  }
+
+  if (adminProbe.status === 401) {
+    throw new ApiError(401, "Invalid username or password.");
+  }
+  if (adminProbe.status === 403) {
+    return "ROLE_USER";
+  }
+  if (adminProbe.status === 400 || adminProbe.status === 422 || adminProbe.ok) {
+    return "ROLE_ADMIN";
+  }
+
+  return "ROLE_USER";
 }
 
 // ---- Saved tours (authenticated user) ----

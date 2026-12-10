@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ApiError,
   deleteDestination,
   getDestinations,
   saveDestination,
@@ -25,7 +26,7 @@ const EMPTY_FORM: DestinationInput = {
 };
 
 export default function AdminPage({ onDataChanged }: { onDataChanged: () => void }) {
-  const { credentials, setIsAdmin, signUpAdmin } = useAuth();
+  const { credentials, isAdmin, setIsAdmin, signUpAdmin } = useAuth();
   const [pending, setPending] = useState<Pending>(null);
   const [form, setForm] = useState<DestinationInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -36,11 +37,11 @@ export default function AdminPage({ onDataChanged }: { onDataChanged: () => void
   const [adminMessage, setAdminMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [promoting, setPromoting] = useState(false);
 
-  if (!credentials) {
+  if (!credentials || !isAdmin) {
     return (
       <Alert kind="info">
         Sign in with an admin account to manage destinations. The admin tools appear here once you
-        are signed in.
+        are signed in with admin permissions.
       </Alert>
     );
   }
@@ -82,9 +83,13 @@ export default function AdminPage({ onDataChanged }: { onDataChanged: () => void
       onDataChanged();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-if (msg.includes("403") || msg.toLowerCase().includes("forbidden")) {
-  setIsAdmin(false);
-}
+      if (
+        (err instanceof ApiError && err.status === 403) ||
+        msg.includes("403") ||
+        msg.toLowerCase().includes("forbidden")
+      ) {
+        setIsAdmin(false);
+      }
       setFormError(err instanceof Error ? err.message : "Could not save the destination.");
     } finally {
       setSaving(false);
