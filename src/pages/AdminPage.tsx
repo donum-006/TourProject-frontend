@@ -1,3 +1,4 @@
+import ConfirmModal from "../components/ConfirmModal";
 import { useEffect, useState } from "react";
 import {
   ApiError,
@@ -48,7 +49,6 @@ export default function AdminPage({ onDataChanged }: { onDataChanged: () => void
 
   function openCreate() {
     setForm(EMPTY_FORM);
-    setFormError(null);
     setPending({ kind: "create" });
   }
 
@@ -96,16 +96,28 @@ export default function AdminPage({ onDataChanged }: { onDataChanged: () => void
     }
   }
 
-  async function handleDelete(d: Destination) {
-    if (!credentials) return;
-    if (!window.confirm(`Delete "${d.name}"? This cannot be undone.`)) return;
-    try {
-      await deleteDestination(credentials, d.id);
-      onDataChanged();
-    } catch (err) {
-      window.alert(err instanceof Error ? err.message : "Could not delete the destination.");
-    }
-  }
+  const [pendingDelete, setPendingDelete] = useState<Destination | null>(null);
+const [deleting, setDeleting] = useState(false);
+
+function handleDelete(d: Destination) {
+if (!credentials) return;
+setPendingDelete(d);
+}
+
+async function confirmPendingDelete() {
+if (!credentials || !pendingDelete) return;
+setDeleting(true);
+try {
+  await deleteDestination(credentials, pendingDelete.id);
+  setPendingDelete(null);
+  onDataChanged();
+} catch (err) {
+  console.error("Failed to delete destination:", err);
+  setPendingDelete(null);
+} finally {
+  setDeleting(false);
+}
+}
 
   return (
     <div>
@@ -265,6 +277,34 @@ export default function AdminPage({ onDataChanged }: { onDataChanged: () => void
           </form>
         </Modal>
       )}
+      {pendingDelete && (
+
+          
+        <ConfirmModal
+
+          
+        title="Delete destination"
+
+          
+          itemName={pendingDelete?.name ?? ""}
+
+          
+          confirmLabel="Delete"
+
+          
+          loading={deleting}
+
+          
+          onConfirm={confirmPendingDelete}
+
+          
+          onCancel={() => { if (!deleting) setPendingDelete(null); }}
+
+          
+        />
+
+          
+      )}
     </div>
   );
 }
@@ -288,6 +328,9 @@ function AdminDestinationList({
   if (error) return <Alert kind="error">{error}</Alert>;
   if (!destinations) return <Spinner label="Loading destinations..." />;
 
+
+  
+
   return (
     <ul className="mt-6 space-y-3">
       {destinations.map((d) => (
@@ -305,7 +348,7 @@ function AdminDestinationList({
             <p className="truncate text-sm text-stone-500">
               {d.state} · {d.category} · ID {d.id}
             </p>
-          </div>
+    </div>
           <Button size="sm" variant="secondary" onClick={() => onEdit(d)}>
             <Pencil className="h-4 w-4" /> Edit
           </Button>
